@@ -30,3 +30,18 @@ class DocumentUploadResponse(BaseModel):
     filename: str
     mime_type: str
     metadata: ExtractedDocumentMetadata
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1)
+    document_id: str | None = None
+    category: DocumentCategory | None = None
+
+
+class SourceCitation(BaseModel):
+    document_id: str
+    title: str
+    merchant: str | None = None
+    purchase_date: str | None = None
+    chunk_index: int
+    score: float

@@ -1,8 +1,13 @@
+from contextlib import asynccontextmanager
 from uuid import uuid4
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from app.config import settings
+from app.db import init_db, list_documents, save_document
 from app.schemas import DocumentUploadResponse
 from app.services.extractor import extract_document_metadata
+from fastapi.responses import StreamingResponse
+from app.schemas import ChatRequest
+from app.services.rag import index_document_chunks, stream_chat_sse
 
 ALLOWED_MIME_TYPES = {
     "application/pdf",
@@ -11,15 +16,14 @@ ALLOWED_MIME_TYPES = {
     "image/webp",
 }
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    init_db()
+    yield
 
 
-@app.get("/health")
-def health_check() -> dict[str, str]:
-    return {
-        "status": "ok",
-        "environment": settings.app_env,
-    }
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 
 @app.post("/api/v1/documents", response_model=DocumentUploadResponse, status_code=201)
@@ -45,9 +49,39 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Falha na extração com IA: {exc}") from exc
 
-    return DocumentUploadResponse(
+    record = DocumentUploadResponse(
         document_id=str(uuid4()),
         filename=file.filename or "documento",
         mime_type=file.content_type,
         metadata=metadata,
+    )
+    save_document(record)
+    index_document_chunks(
+        document_id=record.document_id,
+        category=record.metadata.category,
+        purchase_date=record.metadata.purchase_date.isoformat() if record.metadata.purchase_date else None,
+        raw_text=record.metadata.raw_text,
+    )
+    return record
+
+
+@app.get("/api/v1/documents", response_model=list[DocumentUploadResponse])
+def get_documents(
+    category: str | None = Query(default=None),
+    expiring_before: str | None = Query(default=None),
+) -> list[DocumentUploadResponse]:
+    return list_documents(category=category, expiring_before=expiring_before)
+
+@app.post("/api/v1/chat")
+def chat_stream(payload: ChatRequest) -> StreamingResponse:
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY não configurada no .env.")
+
+    return StreamingResponse(
+        stream_chat_sse(payload),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
     )
