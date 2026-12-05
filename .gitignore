@@ -1,10 +1,13 @@
-# Python / uv
+# Backend
 .venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
 dist/
 build/
+backend/.env
+backend/data/
+*.pyc
 
 # Variáveis de ambiente
 .env
