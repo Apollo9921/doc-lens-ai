@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.apollo9921.doclensai.data.ChatStreamEvent
+import com.apollo9921.doclensai.data.DocumentItem
 import com.apollo9921.doclensai.data.DocumentUploader
+import com.apollo9921.doclensai.data.DocumentsClient
 import com.apollo9921.doclensai.data.SseChatClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,11 +31,24 @@ data class ChatMessage(
     val sources: List<SourceInfo> = emptyList(),
 )
 
+val documentCategories = listOf(
+    "Eletrónica",
+    "Casa e Eletrodomésticos",
+    "Saúde e Bem-estar",
+    "Transportes e Mobilidade",
+    "Serviços e Contratos",
+    "Alimentação e Lazer",
+    "Outro",
+)
+
 data class DocLensUiState(
     val isUploading: Boolean = false,
     val uploadStatus: String? = null,
     val isStreaming: Boolean = false,
     val messages: List<ChatMessage> = emptyList(),
+    val documents: List<DocumentItem> = emptyList(),
+    val selectedCategory: String? = null,
+    val isLoadingDocuments: Boolean = false,
     val errorMessage: String? = null,
 )
 
@@ -45,6 +60,42 @@ class DocLensViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<DocLensUiState> = _uiState.asStateFlow()
 
     private var nextId = 1L
+
+    private val documentsClient = DocumentsClient()
+
+    init {
+        loadDocuments()
+    }
+
+    fun selectCategory(category: String?) {
+        val nextCategory = if (_uiState.value.selectedCategory == category) null else category
+        _uiState.update { it.copy(selectedCategory = nextCategory) }
+        loadDocuments(nextCategory)
+    }
+
+    fun loadDocuments(category: String? = _uiState.value.selectedCategory) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingDocuments = true) }
+            documentsClient.getDocuments(category).fold(
+                onSuccess = { docs ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDocuments = false,
+                            documents = docs,
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDocuments = false,
+                            errorMessage = err.message ?: "Falha ao carregar documentos",
+                        )
+                    }
+                },
+            )
+        }
+    }
 
     fun uploadScannedDocument(uri: Uri) {
         viewModelScope.launch {

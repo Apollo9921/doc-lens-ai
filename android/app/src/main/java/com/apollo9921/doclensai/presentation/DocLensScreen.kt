@@ -20,6 +20,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,10 +33,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.apollo9921.doclensai.data.DocumentItem
 import com.apollo9921.doclensai.data.DocumentScannerHelper
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,7 +91,7 @@ fun DocLensScreen(viewModel: DocLensViewModel = viewModel()) {
                                 onIntentSenderReady = { sender ->
                                     scanLauncher.launch(IntentSenderRequest.Builder(sender).build())
                                 },
-                                onError = { /* podes expor erro no ViewModel se quiseres */ },
+                                onError = {  },
                             )
                         }
                     },
@@ -122,6 +125,14 @@ fun DocLensScreen(viewModel: DocLensViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+
+            DocumentsSection(
+                documents = state.documents,
+                selectedCategory = state.selectedCategory,
+                isLoading = state.isLoadingDocuments,
+                onSelectCategory = viewModel::selectCategory,
+                onRefresh = viewModel::loadDocuments,
+            )
 
             LazyColumn(
                 modifier = Modifier
@@ -196,6 +207,120 @@ fun DocLensScreen(viewModel: DocLensViewModel = viewModel()) {
                     enabled = !state.isStreaming && questionInput.isNotBlank(),
                 ) {
                     Text("Enviar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentsSection(
+    documents: List<DocumentItem>,
+    selectedCategory: String?,
+    isLoading: Boolean,
+    onSelectCategory: (String?) -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            FilterChip(
+                selected = selectedCategory == null,
+                onClick = { onSelectCategory(null) },
+                label = { Text("Todas") },
+            )
+            documentCategories.forEach { category ->
+                FilterChip(
+                    selected = selectedCategory == category,
+                    onClick = { onSelectCategory(category) },
+                    label = { Text(category) },
+                )
+            }
+        }
+
+        if (isLoading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        if (documents.isEmpty() && !isLoading) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (selectedCategory != null) {
+                        "Sem documentos em \"$selectedCategory\"."
+                    } else {
+                        "Ainda não há documentos guardados."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedButton(onClick = onRefresh) {
+                    Text("Atualizar")
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(documents, key = { it.documentId.ifBlank { "${it.title}_${it.purchaseDate}" } }) { doc ->
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = doc.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                val subtitle = listOfNotNull(doc.merchant, doc.purchaseDate)
+                                    .joinToString(" • ")
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Text(
+                                    text = doc.category,
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+
+                            doc.totalAmount?.let { amount ->
+                                Text(
+                                    text = String.format(java.util.Locale.getDefault(), "%.2f %s", amount, doc.currency),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
