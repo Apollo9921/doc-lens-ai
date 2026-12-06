@@ -1,5 +1,8 @@
-package com.apollo9921.doclensai.data
+package com.apollo9921.doclensai.data.repository
 
+import com.apollo9921.doclensai.domain.interfaces.ChatStreamEvent
+import com.apollo9921.doclensai.domain.repository.SseChatRepository
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -14,26 +17,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
-sealed interface ChatStreamEvent {
-    data class Token(val text: String) : ChatStreamEvent
-    data class Sources(val rawJson: String) : ChatStreamEvent
-    data object Done : ChatStreamEvent
-    data class Error(val message: String) : ChatStreamEvent
-}
-
-class SseChatClient(
+class SseChatRepositoryImpl(
     private val baseUrl: String = "http://192.168.1.68:8000",
-    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
-        .build(),
-) {
-    fun streamChat(
+    private val okHttpClient: OkHttpClient
+): SseChatRepository {
+    @OptIn(DelicateCoroutinesApi::class)
+    override suspend fun streamChat(
         question: String,
-        documentId: String? = null,
-        category: String? = null,
+        documentId: String?,
+        category: String?,
     ): Flow<ChatStreamEvent> = callbackFlow {
         val bodyJson = JSONObject().apply {
             put("question", question)
@@ -43,7 +36,9 @@ class SseChatClient(
 
         val request = Request.Builder()
             .url("$baseUrl/api/v1/chat")
-            .post(bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(
+                bodyJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            )
             .header("Accept", "text/event-stream")
             .build()
 
@@ -64,13 +59,7 @@ class SseChatClient(
                         return
                     }
 
-                    val source = res.body?.source()
-                    if (source == null) {
-                        trySend(ChatStreamEvent.Error("Resposta SSE vazia"))
-                        close()
-                        return
-                    }
-
+                    val source = res.body.source()
                     var currentEvent = ""
                     try {
                         while (!source.exhausted()) {
@@ -79,13 +68,19 @@ class SseChatClient(
                                 line.startsWith("event:") -> {
                                     currentEvent = line.removePrefix("event:").trim()
                                 }
+
                                 line.startsWith("data:") -> {
                                     val dataStr = line.removePrefix("data:").trim()
                                     when (currentEvent) {
                                         "token" -> {
                                             val text = JSONObject(dataStr).optString("text", "")
-                                            if (text.isNotEmpty()) trySend(ChatStreamEvent.Token(text))
+                                            if (text.isNotEmpty()) trySend(
+                                                ChatStreamEvent.Token(
+                                                    text
+                                                )
+                                            )
                                         }
+
                                         "sources" -> trySend(ChatStreamEvent.Sources(dataStr))
                                         "done" -> {
                                             trySend(ChatStreamEvent.Done)

@@ -222,6 +222,15 @@ private fun DocumentsSection(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val documentCategories = listOf(
+        "Eletrónica",
+        "Casa e Eletrodomésticos",
+        "Saúde e Bem-estar",
+        "Transportes e Mobilidade",
+        "Serviços e Contratos",
+        "Alimentação e Lazer",
+        "Outro",
+    )
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),

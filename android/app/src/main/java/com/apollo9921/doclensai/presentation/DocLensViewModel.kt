@@ -4,11 +4,11 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.apollo9921.doclensai.data.ChatStreamEvent
 import com.apollo9921.doclensai.data.DocumentUploader
-import com.apollo9921.doclensai.data.repository.DocumentsRepositoryImpl
-import com.apollo9921.doclensai.data.SseChatClient
+import com.apollo9921.doclensai.domain.interfaces.ChatStreamEvent
 import com.apollo9921.doclensai.domain.model.DocumentItem
+import com.apollo9921.doclensai.domain.repository.DocumentsRepository
+import com.apollo9921.doclensai.domain.repository.SseChatRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,52 +16,41 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-
-data class SourceInfo(
-    val title: String,
-    val merchant: String?,
-    val purchaseDate: String?,
-    val score: Double,
-)
-
-data class ChatMessage(
-    val id: Long,
-    val isUser: Boolean,
-    val text: String,
-    val sources: List<SourceInfo> = emptyList(),
-)
-
-val documentCategories = listOf(
-    "Eletrónica",
-    "Casa e Eletrodomésticos",
-    "Saúde e Bem-estar",
-    "Transportes e Mobilidade",
-    "Serviços e Contratos",
-    "Alimentação e Lazer",
-    "Outro",
-)
-
-data class DocLensUiState(
-    val isUploading: Boolean = false,
-    val uploadStatus: String? = null,
-    val isStreaming: Boolean = false,
-    val messages: List<ChatMessage> = emptyList(),
-    val documents: List<DocumentItem> = emptyList(),
-    val selectedCategory: String? = null,
-    val isLoadingDocuments: Boolean = false,
-    val errorMessage: String? = null,
-)
-
-class DocLensViewModel(application: Application) : AndroidViewModel(application) {
+class DocLensViewModel(
+    application: Application,
+    private val sseClient: SseChatRepository,
+    private val documentsClient: DocumentsRepository
+) : AndroidViewModel(application) {
     private val uploader = DocumentUploader(application.applicationContext)
-    private val sseClient = SseChatClient()
-
     private val _uiState = MutableStateFlow(DocLensUiState())
     val uiState: StateFlow<DocLensUiState> = _uiState.asStateFlow()
 
     private var nextId = 1L
 
-    private val documentsClient = DocumentsRepositoryImpl()
+    data class SourceInfo(
+        val title: String,
+        val merchant: String?,
+        val purchaseDate: String?,
+        val score: Double,
+    )
+
+    data class ChatMessage(
+        val id: Long,
+        val isUser: Boolean,
+        val text: String,
+        val sources: List<SourceInfo> = emptyList(),
+    )
+
+    data class DocLensUiState(
+        val isUploading: Boolean = false,
+        val uploadStatus: String? = null,
+        val isStreaming: Boolean = false,
+        val messages: List<ChatMessage> = emptyList(),
+        val documents: List<DocumentItem> = emptyList(),
+        val selectedCategory: String? = null,
+        val isLoadingDocuments: Boolean = false,
+        val errorMessage: String? = null,
+    )
 
     init {
         loadDocuments()
@@ -99,7 +88,13 @@ class DocLensViewModel(application: Application) : AndroidViewModel(application)
 
     fun uploadScannedDocument(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isUploading = true, uploadStatus = "A enviar e extrair...", errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isUploading = true,
+                    uploadStatus = "A enviar e extrair...",
+                    errorMessage = null
+                )
+            }
 
             val result = uploader.uploadDocument(uri)
             result.fold(
@@ -200,8 +195,10 @@ class DocLensViewModel(application: Application) : AndroidViewModel(application)
                     add(
                         SourceInfo(
                             title = obj.optString("title", "Documento"),
-                            merchant = obj.optString("merchant").takeIf { it.isNotBlank() && it != "null" },
-                            purchaseDate = obj.optString("purchase_date").takeIf { it.isNotBlank() && it != "null" },
+                            merchant = obj.optString("merchant")
+                                .takeIf { it.isNotBlank() && it != "null" },
+                            purchaseDate = obj.optString("purchase_date")
+                                .takeIf { it.isNotBlank() && it != "null" },
                             score = obj.optDouble("score", 0.0),
                         ),
                     )

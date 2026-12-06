@@ -12,6 +12,7 @@ class MyApplication : Application() {
             androidLogger()
             androidContext(this@MyApplication)
             modules(
+                networkModule,
                 repositoryModule,
                 useCaseModule,
                 viewModelModule
