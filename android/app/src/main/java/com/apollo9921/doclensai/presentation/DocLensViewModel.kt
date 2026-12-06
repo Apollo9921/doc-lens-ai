@@ -5,10 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.apollo9921.doclensai.data.ChatStreamEvent
-import com.apollo9921.doclensai.data.DocumentItem
 import com.apollo9921.doclensai.data.DocumentUploader
-import com.apollo9921.doclensai.data.DocumentsClient
+import com.apollo9921.doclensai.data.repository.DocumentsRepositoryImpl
 import com.apollo9921.doclensai.data.SseChatClient
+import com.apollo9921.doclensai.domain.model.DocumentItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,7 +61,7 @@ class DocLensViewModel(application: Application) : AndroidViewModel(application)
 
     private var nextId = 1L
 
-    private val documentsClient = DocumentsClient()
+    private val documentsClient = DocumentsRepositoryImpl()
 
     init {
         loadDocuments()

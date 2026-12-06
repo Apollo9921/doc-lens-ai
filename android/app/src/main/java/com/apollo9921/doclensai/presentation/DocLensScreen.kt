@@ -37,13 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.apollo9921.doclensai.data.DocumentItem
 import com.apollo9921.doclensai.data.DocumentScannerHelper
+import com.apollo9921.doclensai.domain.model.DocumentItem
+import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DocLensScreen(viewModel: DocLensViewModel = viewModel()) {
+fun DocLensScreen(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity

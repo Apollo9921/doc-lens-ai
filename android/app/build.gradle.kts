@@ -57,4 +57,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.play.services.mlkit.document.scanner)
+    implementation(libs.koin.android)
+    implementation(libs.koin.androidx.compose)
 }

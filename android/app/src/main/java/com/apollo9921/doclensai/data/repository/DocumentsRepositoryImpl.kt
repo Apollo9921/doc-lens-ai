@@ -1,5 +1,7 @@
-package com.apollo9921.doclensai.data
+package com.apollo9921.doclensai.data.repository
 
+import com.apollo9921.doclensai.domain.model.DocumentItem
+import com.apollo9921.doclensai.domain.repository.DocumentsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -9,21 +11,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-data class DocumentItem(
-    val documentId: String,
-    val title: String,
-    val merchant: String?,
-    val purchaseDate: String?,
-    val totalAmount: Double?,
-    val currency: String,
-    val category: String,
-)
-
-class DocumentsClient(
+class DocumentsRepositoryImpl(
     private val baseUrl: String = "http://192.168.1.68:8000",
     private val okHttpClient: OkHttpClient = OkHttpClient(),
-) {
-    suspend fun getDocuments(category: String? = null): Result<List<DocumentItem>> =
+): DocumentsRepository {
+    override suspend fun getDocuments(category: String?): Result<List<DocumentItem>> =
         withContext(Dispatchers.IO) {
             try {
                 val urlBuilder = "$baseUrl/api/v1/documents".toHttpUrl().newBuilder()
@@ -54,7 +46,7 @@ class DocumentsClient(
         val array = if (trimmed.startsWith("[")) {
             JSONArray(trimmed)
         } else {
-            JSONObjectOrNull(trimmed)?.optJSONArray("documents") ?: JSONArray()
+            jSONObjectOrNull(trimmed)?.optJSONArray("documents") ?: JSONArray()
         }
 
         return buildList {
@@ -84,6 +76,6 @@ class DocumentsClient(
         }
     }
 
-    private fun JSONObjectOrNull(raw: String): JSONObject? =
+    private fun jSONObjectOrNull(raw: String): JSONObject? =
         runCatching { JSONObject(raw) }.getOrNull()
 }
