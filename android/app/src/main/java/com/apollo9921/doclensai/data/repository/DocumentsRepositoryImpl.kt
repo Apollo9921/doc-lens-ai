@@ -1,5 +1,7 @@
 package com.apollo9921.doclensai.data.repository
 
+import com.apollo9921.doclensai.data.dto.DocumentItemDTO
+import com.apollo9921.doclensai.data.mapper.toDocumentItem
 import com.apollo9921.doclensai.domain.model.DocumentItem
 import com.apollo9921.doclensai.domain.repository.DocumentsRepository
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +58,7 @@ class DocumentsRepositoryImpl(
                 val src = meta ?: obj
 
                 add(
-                    DocumentItem(
+                    DocumentItemDTO(
                         documentId = obj.optString("document_id", ""),
                         title = src.optString("title", "Sem título"),
                         merchant = src.optString("merchant")
@@ -70,7 +72,7 @@ class DocumentsRepositoryImpl(
                         },
                         currency = src.optString("currency", "EUR").ifBlank { "EUR" },
                         category = src.optString("category", "Outro").ifBlank { "Outro" },
-                    ),
+                    ).toDocumentItem(),
                 )
             }
         }
