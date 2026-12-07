@@ -2,7 +2,9 @@ package com.apollo9921.doclensai.presentation
 
 import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -16,40 +18,39 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.apollo9921.doclensai.data.DocumentScannerHelper
 import com.apollo9921.doclensai.domain.model.DocumentItem
+import com.apollo9921.doclensai.ui.theme.White
 import org.koin.androidx.compose.koinViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DocLensScreen(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>()) {
+fun DocLensScreenRoute(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
     val scannerHelper = remember { DocumentScannerHelper() }
-    var questionInput by remember { mutableStateOf("") }
-
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
@@ -60,7 +61,6 @@ fun DocLensScreen(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>(
             }
         }
     }
-
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
@@ -68,8 +68,47 @@ fun DocLensScreen(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>(
             viewModel.uploadScannedDocument(uri)
         }
     }
+    val loadDocuments = remember { { viewModel.loadDocuments() } }
+    val selectCategory = remember { { category: String? -> viewModel.selectCategory(category) } }
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+    DocLensScreen(
+        state = state,
+        scanLauncher = scanLauncher,
+        pdfPickerLauncher = pdfPickerLauncher,
+        scannerHelper = scannerHelper,
+        activity = activity,
+        loadDocuments = loadDocuments,
+        selectCategory = selectCategory
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DocLensScreen(
+    state: DocLensViewModel.DocLensUiState,
+    scanLauncher: ManagedActivityResultLauncher<IntentSenderRequest, ActivityResult>,
+    pdfPickerLauncher: ManagedActivityResultLauncher<String, Uri?>,
+    scannerHelper: DocumentScannerHelper,
+    activity: Activity?,
+    loadDocuments: () -> Unit,
+    selectCategory: (String?) -> Unit
+) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {  },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = White
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Face,
+                    contentDescription = "Chat with AI"
+                )
+            }
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -130,85 +169,9 @@ fun DocLensScreen(viewModel: DocLensViewModel = koinViewModel<DocLensViewModel>(
                 documents = state.documents,
                 selectedCategory = state.selectedCategory,
                 isLoading = state.isLoadingDocuments,
-                onSelectCategory = viewModel::selectCategory,
-                onRefresh = viewModel::loadDocuments,
+                onSelectCategory = selectCategory,
+                onRefresh = loadDocuments
             )
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(state.messages, key = { it.id }) { message ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (message.isUser) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = if (message.isUser) "Tu" else "Doc-Lens AI",
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                            Text(
-                                text = message.text.ifEmpty { if (state.isStreaming) "..." else "" },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (message.sources.isNotEmpty()) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .horizontalScroll(rememberScrollState())
-                                ) {
-                                    message.sources.distinctBy { it.title }.forEach { src ->
-                                        AssistChip(
-                                            onClick = {},
-                                            label = {
-                                                Text(
-                                                    text = "${src.title} (${(src.score * 100).toInt()}%)",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = questionInput,
-                    onValueChange = { questionInput = it },
-                    placeholder = { Text("Pergunta sobre os teus gastos...") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = {
-                        val q = questionInput
-                        questionInput = ""
-                        viewModel.sendQuestion(q)
-                    },
-                    enabled = !state.isStreaming && questionInput.isNotBlank(),
-                ) {
-                    Text("Enviar")
-                }
-            }
         }
     }
 }
