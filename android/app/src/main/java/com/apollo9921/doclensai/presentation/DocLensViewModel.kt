@@ -7,8 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.apollo9921.doclensai.data.DocumentUploader
 import com.apollo9921.doclensai.domain.interfaces.ChatStreamEvent
 import com.apollo9921.doclensai.domain.model.DocumentItem
-import com.apollo9921.doclensai.domain.repository.DocumentsRepository
 import com.apollo9921.doclensai.domain.repository.SseChatRepository
+import com.apollo9921.doclensai.domain.useCase.GetDocumentsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +19,7 @@ import org.json.JSONObject
 class DocLensViewModel(
     application: Application,
     private val sseClient: SseChatRepository,
-    private val documentsClient: DocumentsRepository
+    private val getDocumentsUseCase: GetDocumentsUseCase
 ) : AndroidViewModel(application) {
     private val uploader = DocumentUploader(application.applicationContext)
     private val _uiState = MutableStateFlow(DocLensUiState())
@@ -65,12 +65,13 @@ class DocLensViewModel(
     fun loadDocuments(category: String? = _uiState.value.selectedCategory) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingDocuments = true) }
-            documentsClient.getDocuments(category).fold(
+            getDocumentsUseCase.invoke(category).fold(
                 onSuccess = { docs ->
                     _uiState.update {
                         it.copy(
                             isLoadingDocuments = false,
                             documents = docs,
+                            errorMessage = null,
                         )
                     }
                 },

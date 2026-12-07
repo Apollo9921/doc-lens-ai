@@ -4,6 +4,7 @@ import com.apollo9921.doclensai.data.repository.DocumentsRepositoryImpl
 import com.apollo9921.doclensai.data.repository.SseChatRepositoryImpl
 import com.apollo9921.doclensai.domain.repository.DocumentsRepository
 import com.apollo9921.doclensai.domain.repository.SseChatRepository
+import com.apollo9921.doclensai.domain.useCase.GetDocumentsUseCase
 import com.apollo9921.doclensai.presentation.DocLensViewModel
 import okhttp3.OkHttpClient
 import org.koin.core.module.dsl.viewModel
@@ -29,5 +30,5 @@ val viewModelModule = module {
 }
 
 val useCaseModule = module {
-
+    factory { GetDocumentsUseCase(get()) }
 }
