@@ -1,14 +1,13 @@
 package com.apollo9921.doclensai.presentation
 
-import android.app.Application
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.apollo9921.doclensai.data.DocumentUploader
 import com.apollo9921.doclensai.domain.interfaces.ChatStreamEvent
 import com.apollo9921.doclensai.domain.model.DocumentItem
 import com.apollo9921.doclensai.domain.repository.SseChatRepository
 import com.apollo9921.doclensai.domain.useCase.GetDocumentsUseCase
+import com.apollo9921.doclensai.domain.useCase.UploadDocumentUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,11 +16,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 class DocLensViewModel(
-    application: Application,
     private val sseClient: SseChatRepository,
-    private val getDocumentsUseCase: GetDocumentsUseCase
-) : AndroidViewModel(application) {
-    private val uploader = DocumentUploader(application.applicationContext)
+    private val getDocumentsUseCase: GetDocumentsUseCase,
+    private val uploadDocumentUseCase: UploadDocumentUseCase
+) : ViewModel() {
     private val _uiState = MutableStateFlow(DocLensUiState())
     val uiState: StateFlow<DocLensUiState> = _uiState.asStateFlow()
 
@@ -97,7 +95,7 @@ class DocLensViewModel(
                 )
             }
 
-            val result = uploader.uploadDocument(uri)
+            val result = uploadDocumentUseCase.invoke(uri)
             result.fold(
                 onSuccess = { json ->
                     val title = runCatching {
