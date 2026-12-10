@@ -1,29 +1,32 @@
 package com.apollo9921.doclensai.presentation
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.apollo9921.doclensai.domain.interfaces.ChatStreamEvent
 import com.apollo9921.doclensai.domain.model.DocumentItem
-import com.apollo9921.doclensai.domain.repository.SseChatRepository
+import com.apollo9921.doclensai.domain.useCase.ExtractPDFUseCase
 import com.apollo9921.doclensai.domain.useCase.GetDocumentsUseCase
+import com.apollo9921.doclensai.domain.useCase.StartScanUseCase
 import com.apollo9921.doclensai.domain.useCase.UploadDocumentUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 class DocLensViewModel(
-    private val sseClient: SseChatRepository,
     private val getDocumentsUseCase: GetDocumentsUseCase,
-    private val uploadDocumentUseCase: UploadDocumentUseCase
+    private val uploadDocumentUseCase: UploadDocumentUseCase,
+    private val startScanUseCase: StartScanUseCase,
+    private val extractPDFUseCase: ExtractPDFUseCase
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DocLensUiState())
     val uiState: StateFlow<DocLensUiState> = _uiState.asStateFlow()
-
-    private var nextId = 1L
 
     data class SourceInfo(
         val title: String,
@@ -122,7 +125,26 @@ class DocLensViewModel(
         }
     }
 
-    fun sendQuestion(question: String, category: String? = null) {
+    fun startScanDocument(activity: Activity, scanLauncher: ManagedActivityResultLauncher<IntentSenderRequest, ActivityResult>) {
+        viewModelScope.launch {
+            startScanUseCase.invoke(activity, scanLauncher)
+        }
+    }
+
+    fun extractPdfUri(data: Intent?) {
+        if (data == null) return
+
+        viewModelScope.launch {
+            val uri = extractPDFUseCase.invoke(data)
+            if (uri != Uri.EMPTY) {
+                uploadScannedDocument(uri)
+            } else {
+                _uiState.update { it.copy(errorMessage = "Não foi possível extrair o PDF") }
+            }
+        }
+    }
+
+    /*fun sendQuestion(question: String, category: String? = null) {
         val trimmed = question.trim()
         if (trimmed.isEmpty() || _uiState.value.isStreaming) return
 
@@ -204,5 +226,5 @@ class DocLensViewModel(
                 }
             }
         }.getOrDefault(emptyList())
-    }
+    }*/
 }

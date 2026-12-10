@@ -4,8 +4,6 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.ActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.apollo9921.doclensai.data.DocumentScannerHelper
 import com.apollo9921.doclensai.domain.model.DocumentItem
 import com.apollo9921.doclensai.presentation.components.FABComponent
 import org.koin.androidx.compose.koinViewModel
@@ -45,17 +42,14 @@ fun DocLensScreenRoute(viewModel: DocLensViewModel = koinViewModel<DocLensViewMo
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val activity = context as? Activity
-    val scannerHelper = remember { DocumentScannerHelper() }
     val scanLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val pdfUri: Uri? = scannerHelper.extractPdfUri(result.data)
-            if (pdfUri != null) {
-                viewModel.uploadScannedDocument(pdfUri)
-            }
+            viewModel.extractPdfUri(result.data)
         }
     }
+    val scanDocument = remember { { viewModel.startScanDocument(activity!!, scanLauncher) } }
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
@@ -68,12 +62,11 @@ fun DocLensScreenRoute(viewModel: DocLensViewModel = koinViewModel<DocLensViewMo
 
     DocLensScreen(
         state = state,
-        scanLauncher = scanLauncher,
         pdfPickerLauncher = pdfPickerLauncher,
-        scannerHelper = scannerHelper,
         activity = activity,
         loadDocuments = loadDocuments,
-        selectCategory = selectCategory
+        selectCategory = selectCategory,
+        scanDocument = scanDocument
     )
 }
 
@@ -81,12 +74,11 @@ fun DocLensScreenRoute(viewModel: DocLensViewModel = koinViewModel<DocLensViewMo
 @Composable
 private fun DocLensScreen(
     state: DocLensViewModel.DocLensUiState,
-    scanLauncher: ManagedActivityResultLauncher<IntentSenderRequest, ActivityResult>,
     pdfPickerLauncher: ManagedActivityResultLauncher<String, Uri?>,
-    scannerHelper: DocumentScannerHelper,
     activity: Activity?,
     loadDocuments: () -> Unit,
-    selectCategory: (String?) -> Unit
+    selectCategory: (String?) -> Unit,
+    scanDocument: () -> Unit
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -108,13 +100,7 @@ private fun DocLensScreen(
                 Button(
                     onClick = {
                         if (activity != null) {
-                            scannerHelper.startScan(
-                                activity = activity,
-                                onIntentSenderReady = { sender ->
-                                    scanLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                                },
-                                onError = {  },
-                            )
+                            scanDocument()
                         }
                     },
                     enabled = !state.isUploading,

@@ -1,11 +1,19 @@
 package com.apollo9921.doclensai.data.repository
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import com.apollo9921.doclensai.data.dto.DocumentItemDTO
 import com.apollo9921.doclensai.data.mapper.toDocumentItem
 import com.apollo9921.doclensai.domain.model.DocumentItem
 import com.apollo9921.doclensai.domain.repository.DocumentsRepository
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.RESULT_FORMAT_PDF
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions.SCANNER_MODE_FULL
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -89,6 +97,29 @@ class DocumentsRepositoryImpl(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun startScan(
+        activity: Activity,
+        onIntentSenderReady: (IntentSender) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
+        val options = GmsDocumentScannerOptions.Builder()
+            .setScannerMode(SCANNER_MODE_FULL)
+            .setGalleryImportAllowed(true)
+            .setResultFormats(RESULT_FORMAT_PDF)
+            .build()
+
+        val scanner = GmsDocumentScanning.getClient(options)
+
+        scanner.getStartScanIntent(activity)
+            .addOnSuccessListener { intentSender -> onIntentSenderReady(intentSender) }
+            .addOnFailureListener { exception -> onError(exception) }
+    }
+
+    override suspend fun extractPdfUri(data: Intent?): Uri {
+        val result = GmsDocumentScanningResult.fromActivityResultIntent(data)
+        return result?.pdf?.uri ?: Uri.EMPTY
     }
 
     private fun parseDocuments(rawJson: String): List<DocumentItem> {
