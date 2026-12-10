@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from uuid import uuid4
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from app.config import settings
 from app.db import init_db, list_documents, save_document
 from app.schemas import DocumentUploadResponse
@@ -26,8 +27,15 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
 
+def is_capacity_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return any(token in msg for token in ("high demand", "503", "unavailable"))
+
 @app.post("/api/v1/documents", response_model=DocumentUploadResponse, status_code=201)
-async def upload_document(file: UploadFile = File(...)) -> DocumentUploadResponse:
+async def upload_document(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+) -> DocumentUploadResponse:
     if file.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=415,
@@ -42,11 +50,18 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
         raise HTTPException(status_code=500, detail="GEMINI_API_KEY não configurada no .env.")
 
     try:
-        metadata = extract_document_metadata(
+        metadata = await run_in_threadpool(
+            extract_document_metadata,
             file_bytes=file_bytes,
             mime_type=file.content_type,
         )
     except Exception as exc:
+        if is_capacity_error(exc):
+            raise HTTPException(
+                status_code=503,
+                detail="Modelo temporariamente sobrecarregado. Tenta novamente dentro de segundos.",
+                headers={"Retry-After": "10"},
+            ) from exc
         raise HTTPException(status_code=502, detail=f"Falha na extração com IA: {exc}") from exc
 
     record = DocumentUploadResponse(
@@ -55,8 +70,10 @@ async def upload_document(file: UploadFile = File(...)) -> DocumentUploadRespons
         mime_type=file.content_type,
         metadata=metadata,
     )
-    save_document(record)
-    index_document_chunks(
+    await run_in_threadpool(save_document, record)
+
+    background_tasks.add_task(
+        index_document_chunks,
         document_id=record.document_id,
         category=record.metadata.category,
         purchase_date=record.metadata.purchase_date.isoformat() if record.metadata.purchase_date else None,
