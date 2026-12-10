@@ -7,7 +7,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import com.apollo9921.doclensai.ui.theme.White
+import com.apollo9921.doclensai.presentation.theme.White
 
 @Composable
 fun FABComponent() {

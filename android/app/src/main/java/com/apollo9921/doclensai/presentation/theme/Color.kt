@@ -1,4 +1,4 @@
-package com.apollo9921.doclensai.ui.theme
+package com.apollo9921.doclensai.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 
